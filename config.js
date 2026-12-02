@@ -6,6 +6,6 @@
 // de supabase/esquema.sql (cada cuenta solo puede leer y cambiar su propia libreta).
 // Si se dejan vacías, la libreta funciona igual pero guarda solo en el equipo.
 window.LIBRETA_CONFIG = {
-  supabaseUrl: '',
-  supabaseKey: ''
+  supabaseUrl: 'https://omwxzhxoornberxbamko.supabase.co',
+  supabaseKey: 'sb_publishable_G3xvE7nTQ2NVABxg7fM7kA_-1eVkiwH'
 };
