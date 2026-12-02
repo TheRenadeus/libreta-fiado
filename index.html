@@ -433,7 +433,7 @@ fieldset input{padding:10px;border:1px solid var(--line);border-radius:10px;back
       </div>
       <div class="box panel-box">
         <h2>Recuperar un respaldo</h2>
-        <p>Elige un archivo <span class="num">fiado-respaldo-….json</span>. Reemplaza lo que hay ahora en la libreta.</p>
+        <p>Elige un archivo <span class="num">fiado-respaldo-….json</span>. Solo agrega lo que falta: no borra ni cambia nada de lo que ya está anotado.</p>
         <div class="btns"><label class="ghost" style="text-align:center;cursor:pointer">Elegir archivo…<input id="fImport" type="file" accept=".json,application/json" hidden></label></div>
         <p class="note" id="importNota"></p>
       </div>
@@ -568,7 +568,7 @@ fieldset input{padding:10px;border:1px solid var(--line);border-radius:10px;back
     nube = (d && d.nube) || { version: 0, firma: '', sincronizado: null };
     recordarFirmas();
   }
-  function aplicarDatos(d, completo) {
+  function normalizar(d) {
     const m = new Map();
     for (const c of (d && Array.isArray(d.clientes) ? d.clientes : [])) {
       if (!c || !c.id) continue;
@@ -576,7 +576,10 @@ fieldset input{padding:10px;border:1px solid var(--line);border-radius:10px;back
         movs: (Array.isArray(c.movs) ? c.movs : []).filter(x => x && (x.t === 'f' || x.t === 'p') && Number(x.m) > 0 && !isNaN(Date.parse(x.ts)))
           .map(x => ({ id: String(x.id || uid()), t: x.t, m: Number(x.m), ts: String(x.ts), mod: Number(x.mod) || 0 })) });
     }
-    clientes = m;
+    return m;
+  }
+  function aplicarDatos(d, completo) {
+    clientes = normalizar(d);
     if (completo) {
       borrados = d && d.borrados && typeof d.borrados === 'object' ? { ...d.borrados } : {};
       if (d && 'ultimoRespaldo' in d) ultimoRespaldo = d.ultimoRespaldo || null;
@@ -1382,6 +1385,25 @@ fieldset input{padding:10px;border:1px solid var(--line);border-radius:10px;back
     descargar(`fiado-${y}-${String(m + 1).padStart(2, '0')}.csv`, csv([['Fecha', 'Cliente', 'Tipo', 'Monto'], ...movsEntre(a, b)]), 'text/csv');
     aviso(`Planilla de ${MESES[m]} guardada en Descargas.`);
   }
+  // Recuperar un respaldo SUMA lo que falta: nunca borra ni cambia lo que ya está en la libreta.
+  // Un cliente con el mismo nombre se junta con el que ya existe; lo que se borró a propósito aquí no vuelve.
+  function planJuntar(d) {
+    const nombreClave = n => sinTildes(n).replace(/\s+/g, ' ').trim();
+    const porNombre = new Map([...clientes.values()].map(c => [nombreClave(c.nombre), c.id]));
+    const idsMov = new Set(); for (const c of clientes.values()) for (const m of c.movs) idsMov.add(m.id);
+    const nuevosC = [], nuevosM = [];   // nuevosM: [idCliente, mov]
+    for (const rc of normalizar(d).values()) {
+      if (!clientes.has(rc.id) && borrados['c:' + rc.id]) continue;
+      let id = clientes.has(rc.id) ? rc.id : porNombre.get(nombreClave(rc.nombre));
+      if (!id) { id = rc.id; nuevosC.push({ id, nombre: rc.nombre, tel: rc.tel, movs: [] }); porNombre.set(nombreClave(rc.nombre), id); }
+      for (const m of rc.movs) {
+        if (idsMov.has(m.id) || borrados['m:' + m.id]) continue;
+        idsMov.add(m.id); nuevosM.push([id, { id: m.id, t: m.t, m: m.m, ts: m.ts }]);
+      }
+    }
+    return { nuevosC, nuevosM };
+  }
+  const cuantos = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`;
   let pendienteImport = null;
   $('#fImport').addEventListener('change', async e => {
     const f = e.target.files[0]; e.target.value = ''; if (!f) return;
@@ -1389,10 +1411,20 @@ fieldset input{padding:10px;border:1px solid var(--line);border-radius:10px;back
       const d = JSON.parse(await f.text());
       if (!d || d.app !== 'libreta-fiado' || !Array.isArray(d.clientes)) throw 0;
       pendienteImport = d;
-      const n = d.clientes.length, mv = d.clientes.reduce((s, c) => s + (c.movs || []).length, 0);
-      const nota = $('#importNota'); nota.replaceChildren(el('span', '', `El respaldo tiene ${n} clientes y ${mv} movimientos. Esto reemplaza lo que hay ahora. `));
-      const b = el('button', 'ghost', 'Sí, recuperar');
-      b.onclick = () => { aplicarDatos(pendienteImport); pendienteImport = null; persistir(); nota.textContent = 'Listo, libreta recuperada.'; render(); };
+      const { nuevosC, nuevosM } = planJuntar(d);
+      const nota = $('#importNota');
+      if (!nuevosC.length && !nuevosM.length) { nota.textContent = 'Todo lo de ese respaldo ya está en la libreta. No hay nada que agregar.'; pendienteImport = null; return; }
+      nota.replaceChildren(el('span', '', `Se agregarán ${cuantos(nuevosC.length, 'cliente nuevo', 'clientes nuevos')} y ${cuantos(nuevosM.length, 'anotación', 'anotaciones')} que no están en la libreta. No se borra ni se cambia nada de lo que ya hay. `));
+      const b = el('button', 'ghost', 'Sí, agregar');
+      b.onclick = () => {
+        const antes = [...clientes.values()].map(c => ({ ...c, movs: [...c.movs] }));
+        const { nuevosC, nuevosM } = planJuntar(pendienteImport); pendienteImport = null;
+        for (const c of nuevosC) clientes.set(c.id, c);
+        for (const [id, m] of nuevosM) { const c = clientes.get(id); c.movs = [...c.movs, m]; }
+        persistir(); render();
+        nota.textContent = `Listo: se agregaron ${cuantos(nuevosC.length, 'cliente', 'clientes')} y ${cuantos(nuevosM.length, 'anotación', 'anotaciones')}.`;
+        aviso(`Respaldo agregado: ${cuantos(nuevosM.length, 'anotación', 'anotaciones')}`, () => { clientes = new Map(antes.map(c => [c.id, c])); persistir(); render(); nota.textContent = 'Se deshizo lo agregado del respaldo.'; });
+      };
       nota.append(b);
     } catch { $('#importNota').textContent = 'Ese archivo no es un respaldo de esta libreta.'; }
   });

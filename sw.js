@@ -1,6 +1,6 @@
 // Guarda la app en el equipo para que abra aunque no haya internet.
 // Primero intenta la red (para tener siempre la última versión) y si no hay, usa la copia guardada.
-const CACHE = 'libreta-fiado-v2';
+const CACHE = 'libreta-fiado-v3';
 const ARCHIVOS = ['./', './index.html', './config.js', './manifest.webmanifest', './icono.svg', './icono-192.png', './icono-512.png'];
 
 self.addEventListener('install', e => {
