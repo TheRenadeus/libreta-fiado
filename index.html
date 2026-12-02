@@ -1401,6 +1401,7 @@ fieldset input{padding:10px;border:1px solid var(--line);border-radius:10px;back
   let modoRecuperar = false;
   function pintarCuenta() {
     $('#cbSinNube').hidden = NUBE;
+    if (!NUBE && urlApp()) $('#cbSinNube').querySelector('p').textContent = 'Las cuentas todavía no están activadas en esta página, así que por ahora la libreta se guarda solo en este equipo. Para pasarla a otro equipo usa el respaldo en un archivo.';
     $('#cbNueva').hidden = !(NUBE && modoRecuperar && sesion);
     $('#cbEntrar').hidden = !NUBE || $('#cbNueva').hidden === false || (!!sesion && !sesion.vencida);
     $('#cbDentro').hidden = !NUBE || !sesion || !!sesion.vencida || !$('#cbNueva').hidden;
