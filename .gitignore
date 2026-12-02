@@ -1,0 +1,6 @@
+# respaldos y exportaciones: tienen datos de clientes, no van al repositorio
+*.csv
+fiado-respaldo-*.json
+*clientes*.json
+.DS_Store
+Thumbs.db
